@@ -105,6 +105,19 @@ async function deleteAllPrefetches(frameArtPath) {
 }
 
 /**
+ * Delete all pre-fetched images, returning what they were fetched for
+ * (deviceId → { virtualTagId, activeMoods }), so they can be fetched again.
+ */
+async function takeAllPrefetches(frameArtPath) {
+  const taken = {};
+  for (const [deviceId, meta] of Object.entries(await listPrefetches(frameArtPath))) {
+    taken[deviceId] = { virtualTagId: meta.virtualTagId || null, activeMoods: meta.activeMoods || [] };
+  }
+  await deleteAllPrefetches(frameArtPath);
+  return taken;
+}
+
+/**
  * Return a map of deviceId → meta for all stored pre-fetches.
  */
 async function listPrefetches(frameArtPath) {
@@ -130,5 +143,6 @@ module.exports = {
   writePrefetch,
   deletePrefetch,
   deleteAllPrefetches,
+  takeAllPrefetches,
   listPrefetches,
 };

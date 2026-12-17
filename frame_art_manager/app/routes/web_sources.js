@@ -12,7 +12,7 @@ const { autoLinkArtistFromWebSource, enrichEntitySnapshotPreview } = require('..
 const { readMoods } = require('./moods');
 const {
   computeConfigFingerprint, readPrefetch, writePrefetch,
-  deletePrefetch, deleteAllPrefetches, listPrefetches,
+  deletePrefetch, deleteAllPrefetches, takeAllPrefetches, listPrefetches,
 } = require('../utils/prefetchCache');
 
 // Source modules — each must export fetchRandomArtwork, selectMode, metadataFields, and defaultMapping.
@@ -468,7 +468,8 @@ async function readWebSourcesConfig(frameArtPath) {
 /**
  * Write web sources config to web_sources.json.
  * Auto-invalidates pre-fetched images when source-selection fields change
- * (fingerprint mismatch), so stale pre-fetches are never used after a config edit.
+ * (fingerprint mismatch), so stale pre-fetches are never used after a config edit,
+ * and fetches each again under the new config (see scheduleRefill).
  * Routine writes that only touch perTvCache/stagedCache/webSourceRecency don't
  * change the fingerprint and won't trigger invalidation.
  */
@@ -482,8 +483,35 @@ async function writeWebSourcesConfig(frameArtPath, config) {
   } catch { /* file missing on first write — treat as no previous config */ }
   await fs.writeFile(configPath, JSON.stringify(config, null, 2));
   if (prevFp !== null && prevFp !== computeConfigFingerprint(config)) {
-    deleteAllPrefetches(frameArtPath).catch(() => {});
+    takeAllPrefetches(frameArtPath)
+      .then(taken => scheduleRefill(frameArtPath, taken))
+      .catch(() => {});
   }
+}
+
+// Pre-fetches dropped by a config change are fetched again once the edits have settled:
+// a settings page saves on every change, and each fetch would be thrown away by the next.
+const REFILL_DELAY_MS = 3000;
+let refillTimer = null;
+let refillPending = {};
+
+function scheduleRefill(frameArtPath, taken) {
+  Object.assign(refillPending, taken);
+  if (!Object.keys(refillPending).length) return;
+  clearTimeout(refillTimer);
+  refillTimer = setTimeout(async () => {
+    const devices = refillPending;
+    refillPending = {};
+    try {
+      const fingerprint = computeConfigFingerprint(await readWebSourcesConfig(frameArtPath));
+      for (const [deviceId, { virtualTagId, activeMoods }] of Object.entries(devices)) {
+        console.log(`[prefetch] Config changed: fetching again for device ${deviceId}`);
+        await replenishPrefetch(frameArtPath, deviceId, { virtualTagId, activeMoods, fingerprint });
+      }
+    } catch (err) {
+      console.warn('[prefetch] Refill after config change failed (non-fatal):', err.message);
+    }
+  }, REFILL_DELAY_MS);
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
