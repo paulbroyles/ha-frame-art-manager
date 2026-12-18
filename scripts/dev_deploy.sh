@@ -24,7 +24,10 @@
 # Prerequisites:
 #   - SSH access to the HA host as a user that can run "ha" CLI commands
 #   - The add-on must already be installed as a local add-on at
-#     /addons/local/frame_art_manager on the HA host
+#     local/frame_art_manager in the add-ons folder on the HA host. The SSH add-on
+#     mounts that folder at /local_apps (since the 2026 rename of add-ons to apps;
+#     /addons before). A path that isn't mounted would only write into the SSH
+#     add-on's own container, and the rebuild would quietly use the old files.
 #   - node_modules is excluded from the transfer; the add-on image installs deps
 #     at build time via Dockerfile
 
@@ -68,9 +71,9 @@ done
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 ADDON_SRC="$REPO_ROOT/frame_art_manager"
-ADDON_DIR="frame_art_manager"          # directory name under /addons/local/
+ADDON_DIR="frame_art_manager"          # directory name under <add-ons folder>/local/
 ADDON_SLUG="local_frame_art_manager"   # slug used by the ha apps CLI
-REMOTE_PATH="/addons/local/$ADDON_DIR"
+REMOTE_PATH=""   # found below: the add-ons folder the SSH add-on has mounted
 
 if [[ ! -f "$ADDON_SRC/config.yaml" ]]; then
     echo "config.yaml not found at $ADDON_SRC/config.yaml" >&2
@@ -85,6 +88,16 @@ fi
 
 ADDON_VERSION=$(grep '^version:' "$ADDON_SRC/config.yaml" | head -1 | sed 's/version: *//;s/"//g')
 echo "Add-on version: $ADDON_VERSION"
+for root in /local_apps /addons; do
+    if ssh -T "$REMOTE_TARGET" "mountpoint -q $root || grep -q ' $root ' /proc/mounts"; then
+        REMOTE_PATH="$root/local/$ADDON_DIR"
+        break
+    fi
+done
+if [[ -z "$REMOTE_PATH" ]]; then
+    echo "No mounted add-ons folder (/local_apps or /addons) on $REMOTE_TARGET" >&2
+    exit 1
+fi
 echo "Deploying to $REMOTE_TARGET:$REMOTE_PATH"
 
 if [[ "$RESTART_ADDON" == true ]]; then
@@ -93,7 +106,10 @@ if [[ "$RESTART_ADDON" == true ]]; then
 fi
 
 echo "Syncing files..."
-ssh -T "$REMOTE_TARGET" "mkdir -p '$REMOTE_PATH'"
+ssh -T "$REMOTE_TARGET" "test -d '$REMOTE_PATH'" || {
+    echo "$REMOTE_PATH does not exist: is the add-on installed as a local add-on?" >&2
+    exit 1
+}
 
 tar -C "$ADDON_SRC" \
     --exclude='app/node_modules' \
