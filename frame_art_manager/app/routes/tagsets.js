@@ -20,6 +20,7 @@ const router = express.Router();
 const path = require('path');
 const fs = require('fs').promises;
 const axios = require('axios');
+const { notifyPicturesChanged } = require('../utils/recheckNotifier');
 
 // ── HA API helpers ─────────────────────────────────────────────────────────
 
@@ -76,6 +77,7 @@ async function readTagsets(frameArtPath) {
 async function writeTagsets(frameArtPath, config) {
   const configPath = tagsetsConfigPath(frameArtPath);
   await fs.writeFile(configPath, JSON.stringify(config, null, 2));
+  notifyPicturesChanged('tagsets');
 }
 
 // Export helpers for use in other route files (e.g. shuffle.js, ha.js)

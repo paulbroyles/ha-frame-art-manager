@@ -204,6 +204,7 @@ Tagsets are named collections of include/exclude tags that can be assigned to TV
   - Include tags (multi-select checkboxes)
   - Exclude tags (multi-select checkboxes)
 - Renaming automatically updates all TV assignments
+- Takes effect from the next picture shown: a picture already chosen for a TV that the edit rules out (an excluded tag, a removed tag or source) is replaced before it is seen. A picture on screen is left alone. The same applies to mood edits and to blacklisting. Changes that only shift the odds (weights) keep the chosen pictures.
 
 **Delete Tagset:**
 - Click "Delete" button (requires confirmation)

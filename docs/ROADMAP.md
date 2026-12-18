@@ -388,6 +388,28 @@ current single-mode-per-type UI is sufficient for medium/category/orientation.
 
 ---
 
+### Temporary and overlay blacklists
+
+Today the blacklist is one permanent list. Idea: blacklists that can be switched on by a
+service call, an automation or a schedule, and combined, like moods (for example a "company"
+list active during a calendar event). A picture on any active list is not eligible; turning
+a list on drops a staged picture that is on it. Not an immediate need (2026-12-17).
+
+### Richer associations for web-source pictures (moods, time of day, weather, season, holiday)
+
+Library pictures carry tags; a web picture is known only by its source (virtual tag) and,
+for moods, by search terms and reject terms. Goal: pick web pictures that fit the moment as
+well as tagged ones do. Directions to explore, none chosen yet:
+- more use of the metadata sources already return (subject, depicted season or weather,
+  date, medium, colour);
+- curated lists, such as museum collections or Wikidata items for a holiday or season;
+- deriving tags for a fetched picture, then holding it to the same rules as a tagged one.
+
+Design rule to keep it possible: "is this picture eligible for this tagset and these
+moods?" is answered by one function in the add-on, for library and web pictures alike,
+using everything known about the picture (`utils/eligibility.js`, served at `POST /api/shuffle/eligible`, 2026-12).
+Richer associations then extend that one function, and staging and invalidation follow.
+
 ## OEL Text Measurement: HarfBuzz for Exact PIL Matching
 
 **Problem**: opentype.js cannot read GPOS Extension lookups (type 9), which is how

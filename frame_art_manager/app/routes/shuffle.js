@@ -3,6 +3,7 @@ const router = express.Router();
 const MetadataHelper = require('../metadata_helper');
 const { readTagsets } = require('./tagsets');
 const { readMoods } = require('./moods');
+const { checkEligibility } = require('../utils/eligibility');
 const { readWebSourcesConfig, getArtistCounts } = require('./web_sources');
 
 // Virtual tag constants (mirrored from frame-art-shuffler)
@@ -850,6 +851,42 @@ router.get('/pool-filenames', async (req, res) => {
   } catch (err) {
     console.error('[shuffle/pool-filenames] Error:', err);
     res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * POST /api/shuffle/eligible
+ *
+ * Are pictures already chosen (staged on a TV, or on screen) still eligible for a
+ * tagset with these moods?  Asked after a tagset, mood or blacklist change.
+ *
+ * Body: { tagsetName, activeMoods, pictures: { <key>: picture } }, picture as in
+ *   utils/eligibility.js; a library picture's tags are looked up here.
+ * Returns: { results: { <key>: { eligible, reason } } }
+ */
+router.post('/eligible', async (req, res) => {
+  try {
+    const { tagsetName = null, activeMoods = [], pictures = {} } = req.body || {};
+    const resolved = await resolvePoolParams({ tagsetName, activeMoods }, req.frameArtPath);
+    const helper = new MetadataHelper(req.frameArtPath);
+    const blacklist = await helper.readBlacklist().catch(() => ({ local: [], web: [] }));
+    const needTags = Object.values(pictures).some(p => p && p.type === 'library');
+    const images = needTags ? ((await helper.readMetadata()).images || {}) : {};
+    const results = {};
+    for (const [key, picture] of Object.entries(pictures)) {
+      if (!picture || !['library', 'web'].includes(picture.type)) {
+        results[key] = { eligible: true, reason: 'unknown picture' };
+      } else if (picture.type === 'library' && !images[picture.filename]) {
+        results[key] = { eligible: false, reason: 'no longer in the library' };
+      } else {
+        const known = picture.type === 'library' ? { ...picture, tags: images[picture.filename].tags || [] } : picture;
+        results[key] = checkEligibility(known, resolved, blacklist);
+      }
+    }
+    res.json({ results });
+  } catch (error) {
+    console.error('Error checking eligibility:', error);
+    res.status(500).json({ error: error.message });
   }
 });
 

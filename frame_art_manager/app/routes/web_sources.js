@@ -10,6 +10,7 @@ const { applyFieldFormat } = require('../utils/fieldFormatters');
 const MetadataHelper = require('../metadata_helper');
 const { autoLinkArtistFromWebSource, enrichEntitySnapshotPreview } = require('../utils/enrichers');
 const { readMoods } = require('./moods');
+const { matchedRejectTerms } = require('../utils/eligibility');
 const {
   computeConfigFingerprint, readPrefetch, writePrefetch,
   deletePrefetch, deleteAllPrefetches, takeAllPrefetches, listPrefetches,
@@ -826,12 +827,7 @@ async function fetchWithRetry(fetcher, filters, fetchContext = {}) {
 
     // Best-effort mood reject_terms filter — falls through on last attempt.
     if (moodRejectTerms.length > 0) {
-      const metaStr = [
-        fetchResult.metadata?.title,
-        fetchResult.metadata?.description,
-        fetchResult.metadata?.creator_name,
-      ].filter(Boolean).join(' ').toLowerCase();
-      if (moodRejectTerms.some(term => metaStr.includes(term))) {
+      if (matchedRejectTerms(fetchResult.metadata, [{ reject_terms: moodRejectTerms }]).length) {
         if (!isLast) {
           console.warn(`[${logTag}] Mood reject_terms matched metadata; retrying (attempt ${attempt + 1}/${maxAttempts})`);
           continue;

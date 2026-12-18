@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const MetadataHelper = require('../metadata_helper');
+const { notifyPicturesChanged } = require('../utils/recheckNotifier');
 
 // GET full blacklist
 router.get('/', async (req, res) => {
@@ -27,6 +28,7 @@ router.post('/', async (req, res) => {
     }
     const helper = new MetadataHelper(req.frameArtPath);
     const blacklist = await helper.addToBlacklist(type, identifier.trim());
+    notifyPicturesChanged('blacklist');
     res.json({ success: true, blacklist });
   } catch (error) {
     console.error('Error adding to blacklist:', error);
